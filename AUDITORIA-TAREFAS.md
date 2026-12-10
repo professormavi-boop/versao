@@ -41,3 +41,8 @@ Código e testes concluídos localmente; implantação e validação integrada p
 Base auditada: `521db5e`. Sem alterações de banco, autenticação, domínios ou configuração da Vercel. Para devolver o seletor e o atalho de etapa, reativar `partialCorrectionVisible` no módulo de etapas.
 
 Na revisão do menu do professor, os nomes “Receber redações” e “Correções” merecem validação com professores para esclarecer onde começa cada fluxo.
+
+## Retorno ao login após sair
+
+- [x] Fechar o menu e a camada de fundo antes de mostrar o login.
+- [x] Testar saída pelo menu aberto e uma nova entrada com a verificação de segurança.

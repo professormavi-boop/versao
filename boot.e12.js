@@ -16,6 +16,7 @@
   }
 
   function loginScreen(message='',enabled=true){
+    if(typeof closeDrawer==='function')closeDrawer();
     element('boot')?.classList.add('hidden');
     element('shell')?.classList.add('hidden');
     element('auth')?.classList.remove('hidden');
