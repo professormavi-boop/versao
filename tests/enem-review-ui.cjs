@@ -18,5 +18,48 @@ $('[data-enem-diagnostic]').value='Bom domínio, sustentado por estrutura e freq
 confirm=false;await approve();assert.equal(approveCalls,0);confirm=true;await approve();assert.equal(approveCalls,1);assert.match($('[data-approve-status]').textContent,/Rede interrompida/);assert.equal($('[data-deviation-discard="0"]').checked,true);
 fail=false;await approve();assert.equal(approveCalls,2);assert.equal(last.scores.C1,160);assert.equal(last.c1_reassessment.score,160);assert.equal($('[data-approve-ai]').disabled,true);await approve();assert.equal(approveCalls,2);
 assert(!last.detailed_analysis.c1_deviations.length);
-dom.window.close();console.log('PASS normal review DOM: default retention with final confirmation, discard with optional C1 rationale, cancel, failed transport retained, retry, duplicate click, unchanged score');
+const fresh=structuredClone(base);
+fresh.preliminary=true;
+fresh.c1_counting_version=w.EnemReview.C1_COUNTING_VERSION;
+fresh.competencies.C1.score=120;
+fresh.total_score=760;
+fresh.c1_deviations[0].counting={type:'agreement',basis:'unique',key:'',reason:'Concordância localizada.'};
+fresh.c1_classification={
+ syntax_level:'good',syntax_excerpt:'Os problema continuam.',syntax_reason:'Estrutura completa e fluida no cenário sintético.',
+ deviation_frequency:'few',deviation_indices:[0],deviation_reason:'Um desvio localizado no cenário sintético.',
+};
+Object.assign(fresh,w.EnemReview.validateEvidence(fresh));
+const normalized=w.EnemReview.applyC1Rubric(fresh);
+assert.equal(normalized.competencies.C1.score,160);
+assert.equal(normalized.total_score,800);
+assert.equal(normalized.c1_ai_estimate,120);
+assert.equal(fresh.competencies.C1.score,120);
+const reviewed={...fresh,reviewed_by_teacher:true};
+assert.strictEqual(w.EnemReview.applyC1Rubric(reviewed),reviewed);
+const partial=structuredClone(fresh);
+partial.c1_counting.score_suggestion.status='needs_review';
+assert.strictEqual(w.EnemReview.applyC1Rubric(partial),partial);
+const changedEvidence={...fresh,c1_deviations:[]};
+assert.strictEqual(w.EnemReview.applyC1Rubric(changedEvidence),changedEvidence);
+const legacy=structuredClone(fresh);
+delete legacy.c1_counting.score_suggestion;
+assert.strictEqual(w.EnemReview.applyC1Rubric(legacy),legacy);
+assert.match(w.c1CountingHtml(legacy),/sem os dados da matriz de C1/);
+
+require('node:vm').runInContext(fs.readFileSync('correction-redesign.e12.js','utf8'),dom.getInternalVMContext());
+const freshJob={id:'job-rubric',status:'completed',result:fresh};
+w.renderAiResult('test',freshJob,null,null,{});
+assert.match($('[data-full]').closest('.cx-result').textContent,/800 \/ 1000/);
+$('[data-full]').click();
+assert.equal($('[data-ai-score="C1"]').value,'160');
+assert.match($('[data-ai-total]').textContent,/800 \/ 1000/);
+assert.match($('[data-c1-counting]').textContent,/Nota preliminar de C1 pela matriz: 160 pontos/);
+assert($('[data-enem-c1]').hidden);
+w.edge=async(_,body)=>{last=body;w.EnemReview.reviewedEvidence(fresh,body);return{approved:true,score:{id:'synthetic'}};};
+$('[data-ai-score="C1"]').value='120';
+$('[data-ai-score="C1"]').dispatchEvent(new w.Event('change',{bubbles:true}));
+assert.match($('[data-ai-total]').textContent,/760 \/ 1000/);
+await approve();
+assert.equal(last.scores.C1,120);
+dom.window.close();console.log('PASS normal review DOM: default retention with final confirmation, discard with optional C1 rationale, cancel, failed transport retained, retry, duplicate click, unchanged historical score, matching rubric totals and teacher override');
 })().catch(e=>{console.error(e);process.exitCode=1});

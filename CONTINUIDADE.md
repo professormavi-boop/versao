@@ -1138,3 +1138,11 @@ Preview paginação 09/11: remotoed21b16ae284f11d0cf6c119df1cba092b123a45/localf
 ## 09/11 — Hierarquia visual da turma e dos alunos
 Plano [ ] cabeçalho com contexto escola/turma [ ] separar lista e ação principal [ ] paginar em 10 [ ] validar import/cadastro, ativos e HTTP [ ] publicar preview. Arquivos teacher-organization.e12.js, enhancements.e12.css, index.html, tests/schools-import.cjs e CONTINUIDADE.md. Database: nenhum impacto. Risco: responsividade do cabeçalho/formulário; validar breakpoints em CSS e fluxo JSDOM. Rollback preview ed21b16; produção permanece 1b766eda. Sem mudança de dados/Auth.
 Preview UX visual corrigido 09/11: remoto da95c7a2ca33244a63870fed3c7f4dc98dc33e26, árvore53eb4a520c85cac79daff77e090a34545ee2e7b9. Deploymentdpl_6YSh8AFVxxgZvMsjZ886GYWBs6dw READY no projeto isolado, alias teste.versaoprofessor.com. Index, teacher-organization JS e enhancements CSS HTTP200 e exatos. Testes check, schools-import com 25 registros/paginação, cadastro sem email e HTTP smoke PASS. Produção não atualizada. Aguardando teste do usuário antes de promoção conforme regra do projeto.
+
+## 10/12/2026 — Entrada após logout e nota preliminar de C1
+
+O menu móvel deixava `drawerShade` sobre o login após Sair. O ajuste fecha o menu ao exibir o login. Em Chromium a 390 px, o clique atingiu a camada do menu antes do ajuste e o botão Entrar depois. A nova entrada passou com Auth e CAPTCHA simulados.
+
+O frontend de teste aplica a matriz `c1-inep-2020-v1` à C1 preliminar de análises com evidência validada e usa o mesmo total no resumo e na revisão. A nota inicial da IA continua disponível no detalhe para conferência. A aprovação segue a nota escolhida pelo professor. Quando faltam dados da matriz, o relatório identifica a análise anterior ou mostra a pendência aplicável. Casos já publicados mantêm o resultado registrado.
+
+As Edge Functions ativas são `ai-correction-beta-api` v35 e `teacher-organization-api` v27. Database: nenhum impacto. Suíte completa validada em cópia privada alinhada aos módulos ativos, pois a árvore pública mantém o pacote anterior das funções. Testes com serviços simulados. O domínio de entrega é https://teste.versaoprofessor.com/. O deploy anterior de produção `dpl_7LtJZmWiUEtvDV5Qtcy3LYktjGPC` é a referência de reversão para eventual publicação autorizada.

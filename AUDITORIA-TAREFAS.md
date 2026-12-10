@@ -46,3 +46,11 @@ Na revisão do menu do professor, os nomes “Receber redações” e “Correç
 
 - [x] Fechar o menu e a camada de fundo antes de mostrar o login.
 - [x] Testar saída pelo menu aberto e uma nova entrada com a verificação de segurança.
+
+## Aplicação da matriz à nota preliminar de C1
+
+- [x] Usar a faixa validada e recalcular o total no resumo, na revisão da fila e na revisão do Ao Vivo.
+- [x] Identificar análises sem a matriz e preservar a conferência quando faltarem evidências.
+- [x] Testar matrizes divergentes da nota livre, edições docentes, casos legados e ausência de alteração nas notas já aprovadas.
+
+O login foi reproduzido e verificado em Chromium a 390 px, com Auth simulado. A faixa auditável, o total e a nota inicial de revisão coincidem na fila e no Ao Vivo. O professor pode alterar a nota e os casos sem matriz ou com pendência são identificados. Check, HTTP e suíte completa passaram na cópia local alinhada às funções ativas do Supabase (v35/v27), com o fixture de schema atualizado no diretório de teste. Preview vinculado a https://teste.versaoprofessor.com/.

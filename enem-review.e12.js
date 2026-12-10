@@ -251,7 +251,30 @@ async function inputManifest(payload){
  return {version:1,policy_version:REVIEW_POLICY_VERSION,quality_version:QUALITY_VERSION,model:String(payload.model||''),instructions_sha256:await digest(String(payload.instructions||'')),schema_sha256:await digest(JSON.stringify(payload.text?.format?.schema||{})),inputs:(payload.input||[]).flatMap(item=>(item.content||[]).map(part=>({type:part.type,image_detail:part.type==='input_image'?part.detail||'auto':null})))};
 }
 
-window.EnemReview={countC1,C1_COUNTING_VERSION,C1_RUBRIC,validateEvidence,reviewedEvidence,QUALITY_VERSION,REVIEW_POLICY_VERSION};
+const C1_SYNTAX_LABELS={excellent:'Excelente',good:'Boa',regular:'Regular',deficient:'Deficitária',absent:'Inexistente'};
+const C1_DEVIATION_LABELS={within_limit:'Até '+C1_RUBRIC.maxDeviationsFor200,few:'Poucos',some:'Alguns',many:'Muitos'};
+
+function applyC1Rubric(result){
+ if(result?.preliminary!==true||result.reviewed_by_teacher||result.review_audit?.confirmed)return result;
+ const current=result.c1_counting?.score_suggestion;
+ if(current?.version!==C1_RUBRIC.version||current.status!=='suggested')return result;
+ const count=countC1(result),suggestion=count.score_suggestion;
+ if(suggestion?.status!=='suggested'||suggestion.score!==current.score)return result;
+
+ const competencies=result.competencies;
+ if(!codes.every(code=>bands.has(competencies?.[code]?.score)))return result;
+ const syntax=C1_SYNTAX_LABELS[suggestion.classification.syntax_level].toLocaleLowerCase('pt-BR');
+ const deviations=C1_DEVIATION_LABELS[suggestion.deviation_band].toLocaleLowerCase('pt-BR');
+ const c1={...competencies.C1,score:suggestion.score,diagnostic:'Estrutura sintática '+syntax+'. '+deviations[0].toUpperCase()+deviations.slice(1)+' desvios no conjunto do texto.'};
+ const updated={...competencies,C1:c1};
+ return {...result,
+  competencies:updated,
+  total_score:codes.reduce((sum,code)=>sum+updated[code].score,0),
+  c1_ai_estimate:result.c1_ai_estimate??competencies.C1.score,
+ };
+}
+
+window.EnemReview={applyC1Rubric,countC1,C1_COUNTING_VERSION,C1_RUBRIC,C1_SYNTAX_LABELS,C1_DEVIATION_LABELS,validateEvidence,reviewedEvidence,QUALITY_VERSION,REVIEW_POLICY_VERSION};
 })();
 
 window.enemReviewRequirements=base=>{
@@ -284,6 +307,8 @@ window.enemAnalysisHeader=job=>{
 window.enemReviewBind=(host,job)=>{
  if(!host.querySelector('[data-enem-review]'))return;
  const base=job.result,key=window.enemReviewKey(job);
+ const displayed=job.review||window.EnemReview.applyC1Rubric(base);
+ const initialScore=host.querySelector('[data-ai-score="C1"],#tlC1')?.value;
  const previous=window.enemReviewBindings.get(host);if(previous)for(const event of ['input','change','toggle'])host.removeEventListener(event,previous,true);
  const identity=el=>el.id?`id:${el.id}`:Array.from(el.attributes).filter(a=>/^data-(ai|deviation|review|enem|live)-/.test(a.name)).map(a=>a.name+'='+a.value).join('|');
  const fields=()=>Array.from(host.querySelectorAll('textarea,select,input')).filter(el=>identity(el)&&el.id!=='tlReview');
@@ -296,7 +321,7 @@ window.enemReviewBind=(host,job)=>{
   if(base.c1_reassessment_required===true||validation?.c1_reassessment_required)reasons.push('Evidências foram removidas da análise.');
   if(host.querySelector('[data-deviation-discard]:checked,[data-live-discard]:checked'))reasons.push('Você descartou um apontamento.');
   const score=host.querySelector('[data-ai-score="C1"],#tlC1');
-  if(score&&Number(score.value)!==base.competencies?.C1?.score)reasons.push('Você alterou a nota de C1.');
+  if(score&&score.value!==initialScore)reasons.push('Você alterou a nota de C1.');
   let discarded=0;
   const kept=(base.c1_deviations||[]).flatMap((d,i)=>{
    if(host.querySelector('[data-deviation-discard="'+i+'"],[data-live-discard="'+i+'"]')?.checked){discarded++;return [];}
@@ -311,7 +336,7 @@ window.enemReviewBind=(host,job)=>{
   const signature=JSON.stringify(count);
   if(counting&&window.c1CountingHtml&&counting.dataset.countSignature!==signature){
    const open=counting.querySelector('details')?.open;
-   counting.outerHTML=window.c1CountingHtml({...base,c1_counting:count});
+   counting.outerHTML=window.c1CountingHtml({...displayed,c1_counting:count});
    const next=host.querySelector('[data-c1-counting]');next.dataset.countSignature=signature;
    if(open&&next.querySelector('details'))next.querySelector('details').open=true;
   }
@@ -328,16 +353,17 @@ window.c1CountingHtml=value=>{
  const c=value?.c1_counting||value?.detailed_analysis?.c1_counting;
  if(!c||c.status==='unavailable')return '<section class="ai-section tl-result-section" data-c1-counting><h3>Contagem de C1</h3><p>Contagem não disponível nesta análise. Não é necessário refazer a correção.</p></section>';
  const labels={orthography:'Ortografia',accentuation:'Acentuação',punctuation:'Pontuação',agreement:'Concordância',regency:'Regência',crasis:'Crase',grammar:'Outros desvios gramaticais',register:'Registro',vocabulary:'Escolha vocabular',syntax:'Falha sintática',unknown:'Não classificado'};
- const rubric=window.EnemReview.C1_RUBRIC;
- const syntaxLabels={excellent:'Excelente',good:'Boa',regular:'Regular',deficient:'Deficitária',absent:'Inexistente'};
- const deviationLabels={within_limit:'Até '+rubric.maxDeviationsFor200,few:'Poucos',some:'Alguns',many:'Muitos'};
+ const {C1_RUBRIC:rubric,C1_SYNTAX_LABELS:syntaxLabels,C1_DEVIATION_LABELS:deviationLabels}=window.EnemReview;
  const suggestion=c.score_suggestion?.version===rubric.version?c.score_suggestion:null;
  const suggested=suggestion?.status==='suggested';
  const classification=suggestion?.classification;
- const aiScore=value?.competencies?.C1?.score;
- const disagreement=suggested&&value?.preliminary===true&&Number.isInteger(aiScore)&&aiScore!==suggestion.score;
- const outcome=suggested?'<p><b>Sugestão de C1 pela matriz:</b> '+esc(suggestion.score)+' pontos.</p>'
-  :suggestion?.status==='needs_review'?'<p class="safe-note"><b>C1 precisa de conferência.</b> '+esc(suggestion.reason)+'</p>':'';
+ const applied=suggested&&Number.isInteger(value?.c1_ai_estimate);
+ const initialScore=value?.c1_ai_estimate;
+ const outcome=suggested
+  ? '<p><b>'+(applied?'Nota preliminar de C1 pela matriz:':'Sugestão de C1 pela matriz:')+'</b> '+esc(suggestion.score)+' pontos.</p>'
+  : suggestion?.status==='needs_review'
+   ? '<p class="safe-note"><b>C1 precisa de conferência.</b> '+esc(suggestion.reason)+'</p>'
+   : value?.preliminary===true?'<p class="safe-note">Esta análise foi concluída sem os dados da matriz de C1.</p>':'';
  const exampleIndices=Array.isArray(classification?.deviation_indices)?classification.deviation_indices:[];
  const examples=exampleIndices.map(i=>c.items?.[i]).filter(Boolean);
  const determining={syntax:'Estrutura sintática',deviations:'Frequência dos desvios',both:'Os dois critérios'};
@@ -357,11 +383,11 @@ window.c1CountingHtml=value=>{
  return '<section class="ai-section tl-result-section" data-c1-counting><h3>Contagem de C1</h3>'+
  (c.status==='partial'?'<p><b>Contagem parcial:</b> apontamentos editados ou sem classificação não entram nos totais por tipo. A densidade fica indisponível.</p>':'')+
  outcome+
- (disagreement?'<p class="safe-note">A nota preliminar da IA foi '+esc(aiScore)+'. Confira os critérios e as evidências da matriz.</p>':'')+
  '<table style="width:100%;table-layout:fixed"><caption>Resumo das ocorrências</caption><thead><tr><th scope="col">Indicador</th><th scope="col">Quantidade</th></tr></thead><tbody>'+
  rows.map(([label,n])=>'<tr><th scope="row">'+label+'</th><td>'+(typeof n==='number'&&Number.isFinite(n)?n.toLocaleString('pt-BR'):'—')+'</td></tr>').join('')+
- '</tbody></table><p>Desvios e falhas sintáticas são contados separadamente. A contagem e a densidade não descontam pontos nem alteram a nota.</p>'+
- '<details><summary>Critérios, matriz e agrupamentos</summary>'+explanation+matrix+
+ '</tbody></table><p>Desvios e falhas sintáticas são contados separadamente. A matriz cruza a frequência dos desvios com a estrutura sintática.</p>'+
+ '<details><summary>Critérios, matriz e agrupamentos</summary>'+explanation+
+ (applied&&initialScore!==suggestion.score?'<p>Estimativa inicial da IA para conferência: '+esc(initialScore)+' pontos.</p>':'')+matrix+
  '<p>Para 200 pontos, a sintaxe excelente admite até '+rubric.maxSyntaxFailuresFor200+' falha sintática e a escrita, até '+rubric.maxDeviationsFor200+' desvios. As outras frequências consideram a extensão e a distribuição no texto.</p><ul>'+Object.entries(c.by_type||{}).map(([type,n])=>'<li>'+esc(labels[type]||type)+': '+esc(n)+'</li>').join('')+'</ul>'+
  (c.items||[]).map(item=>'<p style="overflow-wrap:anywhere"><b>Ocorrência '+(Number(item.index)+1)+' · '+esc(labels[item.type]||item.type)+':</b> '+esc(item.original)+' — '+esc(item.location)+'. '+(item.grouped_with!==null?'Agrupada com a ocorrência '+(Number(item.grouped_with)+1)+'. ':item.counted?'Contabilizada. ':'Não contabilizada: falta classificação. ')+esc(item.reason)+'</p>').join('')+
  '<p>A IA fundamenta a classificação e o sistema aplica a matriz. Consulte o <a href="https://download.inep.gov.br/educacao_basica/enem/downloads/2020/Competencia_1.pdf#page=10" target="_blank" rel="noopener noreferrer">manual público de C1 do Inep</a>.</p></details></section>';

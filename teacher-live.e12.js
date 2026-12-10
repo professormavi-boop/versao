@@ -208,7 +208,8 @@ window.renderTeacherLive=async function(navigation,preset=null){
  function result(){
   if(window.WritingStagesUI?.isPartial(job?.result)){partialResult();return;}
   if(studentMode){studentResult();return;}
-  const value=job.review||job.result,editing=!job.review||reviewEditing;
+  const value=job.review||window.EnemReview?.applyC1Rubric?.(job.result)||job.result;
+  const editing=!job.review||reviewEditing;
   const feedback=value.next_step||value.overall_feedback||'';
   const initialReviews=window.liveDeviationReviews(job),initialNote=job.review?.review_audit?.note||'';
   shell(`${processingSteps(3)}<section class="tl-card tl-review-result"><header class="tl-result-header"><span class="student-live-eyebrow">${studentMode?'Correção · Devolutiva':'Ao Vivo · Devolutiva'}</span><h2>${editing?'Uma devolutiva para orientar a próxima versão':'Sua devolutiva está pronta'}</h2><p>${editing?'Confira as notas e as orientações antes de salvar sua revisão.':'Consulte ou compartilhe com o aluno.'}</p>${!editing?'<p class="tl-saved" role="status">Sua revisão foi salva. A devolutiva está pronta para compartilhar.</p>':''}<div class="tl-total-score"><strong>${Number(value.total_score)}</strong><span>/ 1000 · ${job.review?'Nota revisada':'Estimativa por IA'}</span></div><p>${esc(job.theme)}</p></header>${job.theme_origin==='inferred'?'<p class="tl-note">C2 por recorte inferido e confirmado, sem aferição da proposta original.</p>':''}
@@ -229,7 +230,25 @@ window.renderTeacherLive=async function(navigation,preset=null){
    const updateSave=()=>{$('tlSave').disabled=!changed()||!$('tlReview').checked;};
    $('tlReview').onchange=updateSave;
    for(const input of document.querySelectorAll('.tl-score,#tlFeedback,#tlDeviationEditor textarea,#tlDeviationEditor input,[data-enem-review] textarea'))input.oninput=()=>{$('tlReview').checked=false;updateSave();};
-   $('tlSave').onclick=e=>act(e.target,async()=>{if(!changed())return;if(!$('tlReview').checked)throw Error('Confirme a revisão.');const deviation_reviews=readReviews();const incomplete=deviation_reviews.find(d=>d.decision==='confirmed'&&(!d.correction||!d.rule));if(incomplete){document.querySelector(`[data-live-${incomplete.correction?'rule':'correction'}="${incomplete.index}"]`).focus();throw Error('Complete a sugestão e a regra dos apontamentos mantidos.');}const scores=Object.fromEntries(['C1','C2','C3','C4','C5'].map(c=>[c,Number($('tl'+c).value)]));const reviewBody={scores,overall_feedback:$('tlFeedback').value,deviation_reviews,review_note:$('tlReviewNote').value,review_confirmed:true,...window.enemReviewBody($('view'),job.result,scores)};window.EnemReview.reviewedEvidence(job.result,reviewBody);job=(await api({action:'live_review',essay_id:essay.id,job_id:job.id,...reviewBody})).job;window.enemReviewClear?.(job);reviewEditing=false;result();status('Revisão salva.');});
+   $('tlSave').onclick=e=>act(e.target,async()=>{
+    if(!changed())return;
+    if(!$('tlReview').checked)throw Error('Confirme a revisão.');
+    const deviation_reviews=readReviews();
+    const incomplete=deviation_reviews.find(d=>d.decision==='confirmed'&&(!d.correction||!d.rule));
+    if(incomplete){
+     document.querySelector('[data-live-'+(incomplete.correction?'rule':'correction')+'="'+incomplete.index+'"]').focus();
+     throw Error('Complete a sugestão e a regra dos apontamentos mantidos.');
+    }
+    const scores=Object.fromEntries(['C1','C2','C3','C4','C5'].map(c=>[c,Number($('tl'+c).value)]));
+    const reviewBody={scores,overall_feedback:$('tlFeedback').value,deviation_reviews,review_note:$('tlReviewNote').value,review_confirmed:true,...window.enemReviewBody($('view'),job.result,scores)};
+    const validated=window.EnemReview.reviewedEvidence(job.result,reviewBody);
+    const confirmedC1=validated.c1_counting?.score_suggestion;
+    if(!job.review&&Number.isInteger(value.c1_ai_estimate)&&confirmedC1?.status==='suggested'&&scores.C1===confirmedC1.score&&!reviewBody.c1_reassessment.diagnostic){
+     reviewBody.c1_reassessment.diagnostic=value.competencies.C1.diagnostic;
+    }
+    job=(await api({action:'live_review',essay_id:essay.id,job_id:job.id,...reviewBody})).job;
+    window.enemReviewClear?.(job);reviewEditing=false;result();status('Revisão salva.');
+   });
   }
   if($('tlShare'))$('tlShare').onclick=e=>act(e.target,share);
   if($('tlRedo'))$('tlRedo').onclick=()=>{requests.correction=null;step=3;render();};
